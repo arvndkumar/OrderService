@@ -9,10 +9,10 @@ public class OrderItemRequest {
     @NotNull
     private Long productId;
 
-    @NotNull
+
     private String name;
 
-    @NotNull
+
     private Double unitPrice;
 
     @NotNull

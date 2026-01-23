@@ -1,6 +1,7 @@
 package com.ecommerce.orderservice.services;
 
 import com.ecommerce.orderservice.dto.*;
+import com.ecommerce.orderservice.exception.ProductNotFoundException;
 import com.ecommerce.orderservice.model.OrderEntity;
 import com.ecommerce.orderservice.model.OrderItemEntity;
 import com.ecommerce.orderservice.model.OrderStatus;
@@ -9,6 +10,9 @@ import com.ecommerce.orderservice.repository.OrderRepository;
 import com.ecommerce.orderservice.util.ApplicationCommons;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,12 +34,22 @@ public class OrderServiceImpl implements OrderService{
     @Value("${paymentservice.base-url:http://PaymentService}")
     private String paymentServiceBaseUrl;
 
+    @Value("${productservice.base-url:http://ProductService}")
+    private String productServiceBaseUrl;
+
     @Override
     @Transactional
     public CheckoutResponse checkout(String bearer, CheckoutRequest checkoutRequest) {
         UserMeResponse me = applicationCommons.validateTokenAndGetUser(bearer);
 
         String orderId = UUID.randomUUID().toString();
+
+        for(OrderItemRequest item : checkoutRequest.getItems()){
+            ProductResponseDTO product = fetchProduct(item.getProductId(), bearer);
+            item.setName(product.getName());
+            item.setUnitPrice(product.getPrice());
+        }
+
         double total = checkoutRequest.getItems().stream()
                 .mapToDouble(i -> i.getUnitPrice()*i.getQuantity())
                 .sum();
@@ -128,5 +142,28 @@ public class OrderServiceImpl implements OrderService{
             throw new IllegalArgumentException("Payment Service returned empty response");
         }
         return response.getBody();
+    }
+
+    private ProductResponseDTO fetchProduct(Long productId, String bearer){
+
+        HttpHeaders headers = new HttpHeaders();
+        headers.set(HttpHeaders.AUTHORIZATION, bearer);
+        HttpEntity<Void> entity = new HttpEntity<>(headers);
+
+
+        ResponseEntity<ProductResponseDTO> response = restTemplate.exchange(
+                productServiceBaseUrl + "/products/" + productId,
+                HttpMethod.GET,
+                entity,
+                ProductResponseDTO.class
+        );
+
+        ProductResponseDTO body = response.getBody();
+
+        if(body == null){
+            throw new ProductNotFoundException("Unable to fetch product: "+ productId);
+        }
+        return body;
+
     }
 }
